@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agile Automation Hub v4 (Capacity Planner)</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js for dashboard charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Transitions for modals and tabs */
+        .tab-content,
+        .modal-backdrop {
+            transition: opacity 0.3s ease-in-out, visibility 0.3s ease-in-out;
+        }
+
+        .tab-content.hidden,
+        .modal-backdrop.hidden {
+            opacity: 0;
+            visibility: hidden;
+            position: absolute;
+        }
+
+        .modal-content {
+            transition: transform 0.3s ease-in-out;
+        }
+
+        /* Style for draggable tasks */
+        .draggable {
+            cursor: grab;
+        }
+
+        .draggable:active {
+            cursor: grabbing;
+        }
+
+        /* Simple spinner for loading states */
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: #4f46e5;
+            animation: spin 1s ease infinite;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body class="bg-slate-50 text-slate-800">
+
+    <div class="container mx-auto p-4 md:p-8">
+        <header class="mb-8 text-center">
+            <h1 class="text-4xl font-bold text-slate-900">Agile Automation Hub</h1>
+            <p class="text-slate-600 mt-2">Your AI-powered Scrum assistant. User ID: <span id="userId"
+                    class="font-mono bg-slate-200 px-2 py-1 rounded-md text-sm">loading...</span></p>
+        </header>
+
+        <!-- Tabs Navigation -->
+        <div class="mb-6 border-b border-slate-200">
+            <nav class="flex space-x-4 overflow-x-auto" aria-label="Tabs">
+                <button id="tab-dashboard"
+                    class="tab-btn text-indigo-600 border-indigo-600 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm"
+                    aria-current="page">Dashboard</button>
+                <button id="tab-tasks"
+                    class="tab-btn text-slate-500 hover:text-slate-700 hover:border-slate-300 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">Task
+                    Board</button>
+                <button id="tab-standup"
+                    class="tab-btn text-slate-500 hover:text-slate-700 hover:border-slate-300 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">Daily
+                    Stand-up</button>
+                <button id="tab-health"
+                    class="tab-btn text-slate-500 hover:text-slate-700 hover:border-slate-300 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">Team
+                    Health</button>
+                <button id="tab-review"
+                    class="tab-btn text-slate-500 hover:text-slate-700 hover:border-slate-300 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">Sprint
+                    Review</button>
+            </nav>
+        </div>
+
+        <main>
+            <!-- Dashboard Content -->
+            <div id="content-dashboard" class="tab-content">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <!-- Left Column: Metrics & Chart -->
+                    <div class="space-y-8">
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            <div class="bg-white p-6 rounded-lg shadow-sm">
+                                <h3 class="text-slate-500 text-sm font-medium">Total Tasks</h3>
+                                <p id="metric-total-tasks" class="text-3xl font-semibold mt-1">0</p>
+                            </div>
+                            <div class="bg-white p-6 rounded-lg shadow-sm">
+                                <h3 class="text-slate-500 text-sm font-medium">Tasks Completed</h3>
+                                <p id="metric-completed-tasks" class="text-3xl font-semibold mt-1">0</p>
+                            </div>
+                            <div class="bg-white p-6 rounded-lg shadow-sm">
+                                <h3 class="text-slate-500 text-sm font-medium">Completion Rate</h3>
+                                <p id="metric-completion-rate" class="text-3xl font-semibold mt-1">0%</p>
+                            </div>
+                        </div>
+                        <div class="bg-white p-6 rounded-lg shadow-sm">
+                            <h3 class="text-lg font-semibold mb-4">Sprint Burn-down Chart</h3>
+                            <div class="relative h-96">
+                                <canvas id="burndownChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Right Column: AI Risk Radar -->
+                    <div class="bg-white p-6 rounded-lg shadow-sm">
+                        <h3 class="text-lg font-semibold mb-4">✨ AI Risk Radar</h3>
+                        <div id="risk-radar-container">
+                            <div id="risk-radar-status" class="text-center text-slate-500 py-8">
+                                <div id="risk-spinner" class="spinner mx-auto"></div>
+                                <p id="risk-message" class="mt-2">Initializing...</p>
+                            </div>
+                            <div id="risk-radar-content" class="space-y-4"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Task Board Content -->
+            <div id="content-tasks" class="tab-content hidden">
+                <div class="mb-6">
+                    <div class="bg-white p-6 rounded-lg shadow-sm flex flex-col md:flex-row gap-4 items-center">
+                        <form id="addTaskForm" class="flex-grow flex flex-col md:flex-row gap-4 items-center">
+                            <input type="text" id="taskTitle" placeholder="New task title..."
+                                class="flex-grow w-full md:w-auto p-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-indigo-500"
+                                required>
+                            <input type="number" id="taskPoints" placeholder="Story Points"
+                                class="w-full md:w-32 p-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-indigo-500"
+                                min="1" required>
+                            <button type="submit"
+                                class="w-full md:w-auto bg-indigo-600 text-white font-semibold py-2 px-4 rounded-md hover:bg-indigo-700 transition-colors">Add
+                                Task</button>
+                        </form>
+                        <button id="breakdownEpicBtn"
+                            class="w-full mt-4 md:mt-0 md:w-auto bg-purple-600 text-white font-semibold py-2 px-4 rounded-md hover:bg-purple-700 transition-colors">✨
+                            Break Down Epic</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div id="col-todo" class="bg-slate-100 p-4 rounded-lg drop-zone">
+                        <h3 class="font-bold text-lg mb-4 text-center">To Do</h3>
+                        <div id="tasks-todo" class="space-y-4 min-h-[200px]"></div>
+                    </div>
+                    <div id="col-inprogress" class="bg-slate-100 p-4 rounded-lg drop-zone">
+                        <h3 class="font-bold text-lg mb-4 text-center">In Progress</h3>
+                        <div id="tasks-inprogress" class="space-y-4 min-h-[200px]"></div>
+                    </div>
+                    <div id="col-done" class="bg-slate-100 p-4 rounded-lg drop-zone">
+                        <h3 class="font-bold text-lg mb-4 text-center">Done</h3>
+                        <div id="tasks-done" class="space-y-4 min-h-[200px]"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stand-up Content -->
+            <div id="content-standup" class="tab-content hidden">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div class="bg-white p-6 rounded-lg shadow-sm">
+                        <h3 class="text-lg font-semibold mb-4">Submit Your Daily Update</h3>
+                        <form id="standupForm" class="space-y-4">
+                            <div><label for="yesterday" class="block text-sm font-medium text-slate-700">What did you
+                                    accomplish yesterday?</label><textarea id="yesterday" rows="3"
+                                    class="mt-1 block w-full rounded-md border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+                                    required></textarea></div>
+                            <div><label for="today" class="block text-sm font-medium text-slate-700">What are you
+                                    working on today?</label><textarea id="today" rows="3"
+                                    class="mt-1 block w-full rounded-md border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+                                    required></textarea></div>
+                            <div><label for="blockers" class="block text-sm font-medium text-slate-700">Are there any
+                                    blockers?</label><textarea id="blockers" rows="2"
+                                    class="mt-1 block w-full rounded-md border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+                                    placeholder="None"></textarea></div>
+                            <button type="submit"
+                                class="w-full bg-indigo-600 text-white font-semibold py-2 px-4 rounded-md hover:bg-indigo-700 transition-colors">Submit
+                                Update</button>
+                        </form>
+                    </div>
+                    <div class="bg-slate-100 p-6 rounded-lg">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="text-lg font-semibold">Today's Team Updates</h3>
+                            <button id="huddleDigestBtn"
+                                class="bg-teal-600 text-white font-semibold py-2 px-4 rounded-md hover:bg-teal-700 transition-colors text-sm">✨
+                                5-Min Huddle Digest</button>
+                        </div>
+                        <div id="standup-updates" class="space-y-4 max-h-[500px] overflow-y-auto">
+                            <p class="text-slate-500">No updates submitted yet for today.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Team Health Content -->
+            <div id="content-health" class="tab-content hidden">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <!-- Left: Capacity -->
+                    <div class="bg-white p-6 rounded-lg shadow-sm">
+                        <h2 class="text-xl font-bold mb-4">Sprint Capacity Planner</h2>
+                        <div class="space-y-4">
+                            <div>
+                                <label for="sprint-days" class="block text-sm font-medium text-slate-700">Total Days in
+                                    Sprint</label>
+                                <input type="number" id="sprint-days" value="10"
+                                    class="mt-1 block w-full rounded-md border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                            </div>
+                            <div>
+                                <label for="my-days-off" class="block text-sm font-medium text-slate-700">My Days Off
+                                    This Sprint (PTO, Holidays)</label>
+                                <input type="number" id="my-days-off" value="0" min="0"
+                                    class="mt-1 block w-full rounded-md border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                            </div>
+                            <button id="updateCapacityBtn"
+                                class="w-full bg-indigo-600 text-white font-semibold py-2 px-4 rounded-md hover:bg-indigo-700 transition-colors">Update
+                                My Capacity</button>
+                        </div>
+                        <div class="mt-6 border-t pt-6">
+                            <h3 class="text-lg font-semibold">Team Capacity</h3>
+                            <p class="text-slate-500 text-sm">Based on submissions from the team.</p>
+                            <div id="team-capacity-summary" class="mt-4 text-center bg-slate-50 p-4 rounded-lg">
+                                <p class="text-4xl font-bold text-indigo-600">--</p>
+                                <p class="text-slate-600">Total Person-Days</p>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Right: Sanity Check -->
+                    <div class="bg-white p-6 rounded-lg shadow-sm">
+                        <h2 class="text-xl font-bold mb-4">✨ AI Sprint Goal Sanity Check</h2>
+                        <div class="space-y-4">
+                            <div>
+                                <label for="planned-points" class="block text-sm font-medium text-slate-700">Total
+                                    Planned Story Points for Sprint</label>
+                                <input type="number" id="planned-points" placeholder="e.g., 42"
+                                    class="mt-1 block w-full rounded-md border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                            </div>
+                            <button id="sanityCheckBtn"
+                                class="w-full bg-purple-600 text-white font-semibold py-2 px-4 rounded-md hover:bg-purple-700 transition-colors flex items-center justify-center">Run
+                                Sanity Check</button>
+                        </div>
+                        <div id="sanity-check-result" class="prose max-w-none mt-6 bg-slate-50 p-6 rounded-lg hidden">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sprint Review Content -->
+            <div id="content-review" class="tab-content hidden">
+                <div class="bg-white p-6 rounded-lg shadow-sm">
+                    <div class="flex flex-col md:flex-row justify-between md:items-center mb-4">
+                        <div>
+                            <h2 class="text-xl font-bold">Automated Sprint Review Prep</h2>
+                            <p class="text-slate-500 mt-1">Generate a business-friendly summary of all completed work.
+                            </p>
+                        </div>
+                        <button id="generateReviewBtn"
+                            class="mt-4 md:mt-0 bg-purple-600 text-white font-semibold py-2 px-4 rounded-md hover:bg-purple-700 transition-colors">✨
+                            Generate Review Highlights</button>
+                    </div>
+                    <div id="review-content-area" class="prose max-w-none mt-6 bg-slate-50 p-6 rounded-lg">
+                        <div id="review-status" class="text-center text-slate-500">
+                            <p>Click the button to generate the Sprint Review summary.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Modals -->
+    <div id="epicBreakdownModal"
+        class="modal-backdrop hidden fixed inset-0 bg-gray-900 bg-opacity-50 flex justify-center items-center p-4">
+        <div class="modal-content bg-white rounded-lg shadow-xl w-full max-w-2xl transform scale-95">
+            <div class="p-6 border-b">
+                <h3 class="text-xl font-semibold">✨ AI Epic Breakdown</h3>
+                <p class="text-sm text-slate-500 mt-1">Describe a large feature or goal, and Gemini will suggest smaller
+                    tasks.</p>
+            </div>
+            <div id="epic-form-container" class="p-6"><textarea id="epicDescription" rows="4"
+                    class="w-full p-2 border rounded-md"
+                    placeholder="e.g., 'Implement a user profile page where users can view and edit their information'"></textarea><button
+                    id="generateTasksBtn"
+                    class="w-full mt-4 bg-indigo-600 text-white font-semibold py-2 px-4 rounded-md hover:bg-indigo-700">Generate
+                    Tasks</button></div>
+            <div id="epic-results-container" class="p-6 hidden">
+                <div class="text-center" id="epic-loading">
+                    <div class="spinner mx-auto"></div>
+                    <p class="mt-2 text-slate-600">Gemini is thinking...</p>
+                </div>
+                <div id="epic-tasks-list" class="hidden space-y-3 max-h-64 overflow-y-auto"></div>
+                <div id="epic-error" class="hidden text-red-600 bg-red-100 p-4 rounded-md"></div>
+            </div>
+            <div class="p-4 bg-slate-50 rounded-b-lg flex justify-end space-x-3"><button id="closeEpicModalBtn"
+                    class="bg-slate-200 text-slate-800 font-semibold py-2 px-4 rounded-md hover:bg-slate-300">Cancel</button><button
+                    id="addGeneratedTasksBtn"
+                    class="bg-purple-600 text-white font-semibold py-2 px-4 rounded-md hover:bg-purple-700 hidden">Add
+                    Selected to Backlog</button></div>
+        </div>
+    </div>
+    <div id="huddleModal"
+        class="modal-backdrop hidden fixed inset-0 bg-gray-900 bg-opacity-50 flex justify-center items-center p-4">
+        <div class="modal-content bg-white rounded-lg shadow-xl w-full max-w-2xl transform scale-95 flex flex-col">
+            <div class="p-6 border-b">
+                <h3 class="text-xl font-semibold">✨ 5-Minute Huddle Digest</h3>
+            </div>
+            <div class="p-6 flex-grow overflow-y-auto" style="max-height: 70vh;">
+                <div id="huddle-loading" class="text-center">
+                    <div class="spinner mx-auto"></div>
+                    <p class="mt-2 text-slate-600">Gemini is analyzing today's updates...</p>
+                </div>
+                <div id="huddle-content" class="prose max-w-none hidden"></div>
+                <div id="huddle-error" class="hidden text-red-600 bg-red-100 p-4 rounded-md"></div>
+            </div>
+            <div class="p-4 bg-slate-50 rounded-b-lg flex justify-end">
+                <button id="closeHuddleModalBtn"
+                    class="bg-slate-200 text-slate-800 font-semibold py-2 px-4 rounded-md hover:bg-slate-300">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script type="module">
+        // Import Firebase modules
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, addDoc, onSnapshot, collection, updateDoc, query, where, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- CONFIGURATION ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'agile-hub-default';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const apiKey = ""; // Provided by the environment
+
+        // --- FIREBASE INITIALIZATION ---
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // --- GLOBAL STATE ---
+        let userId = null;
+        let tasks = [];
+        let standups = [];
+        let teamCapacity = [];
+        let burndownChartInstance = null;
+        let draggedTaskId = null;
+        let riskAnalysisTimer = null;
+
+        // --- SECURITY: SANITIZATION FUNCTION ---
+        function sanitizeHTML(str) {
+            const temp = document.createElement('div');
+            temp.textContent = str;
+            return temp.innerHTML;
+        }
+
+        // --- AUTHENTICATION ---
+        onAuthStateChanged(auth, user => {
+            if (user) {
+                userId = user.uid;
+                document.getElementById('userId').textContent = sanitizeHTML(userId);
+                initializeAppLogic();
+            } else {
+                (async () => {
+                    try {
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) { await signInWithCustomToken(auth, __initial_auth_token); }
+                        else { await signInAnonymously(auth); }
+                    } catch (error) { console.error("Error signing in:", error); document.getElementById('userId').textContent = 'Error'; }
+                })();
+            }
+        });
+
+        // --- MAIN APP LOGIC ---
+        function initializeAppLogic() {
+            if (!userId) return;
+            setupEventListeners();
+            setupRealtimeListeners();
+            switchTab('dashboard');
+        }
+
+        // --- REALTIME LISTENERS (FIRESTORE) ---
+        function setupRealtimeListeners() {
+            const today = new Date().toISOString().split('T')[0];
+            onSnapshot(collection(db, `artifacts/${appId}/public/data/tasks`), (snapshot) => {
+                tasks = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderAll();
+                debouncedRiskAnalysis();
+            });
+            onSnapshot(query(collection(db, `artifacts/${appId}/public/data/standups`), where("date", "==", today)), (snapshot) => {
+                standups = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderStandups();
+                debouncedRiskAnalysis();
+            });
+            onSnapshot(collection(db, `artifacts/${appId}/public/data/capacity`), (snapshot) => {
+                teamCapacity = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderTeamHealth();
+            });
+        }
+
+        // --- GEMINI API CALLER ---
+        async function callGeminiAPI(prompt, jsonSchema = null) {
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+            const payload = { contents: [{ role: "user", parts: [{ text: prompt }] }] };
+            if (jsonSchema) {
+                payload.generationConfig = { responseMimeType: "application/json", responseSchema: jsonSchema };
+            }
+            try {
+                const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                if (!response.ok) { const errorBody = await response.json(); throw new Error(`API Error: ${response.status} - ${errorBody.error?.message}`); }
+                const result = await response.json();
+
+                if (result.promptFeedback && result.promptFeedback.blockReason) {
+                    throw new Error(`Request blocked by API for reason: ${result.promptFeedback.blockReason}`);
+                }
+
+                const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (text === undefined) {
+                    throw new Error("Invalid or empty response from Gemini API.");
+                }
+                return text;
+            } catch (error) { console.error("Gemini API call failed:", error); throw error; }
+        }
+
+        // --- RENDERING & UI ---
+        function renderAll() { renderTasks(); renderDashboard(); }
+
+        function renderTasks() {
+            const containers = { todo: document.getElementById('tasks-todo'), inprogress: document.getElementById('tasks-inprogress'), done: document.getElementById('tasks-done') };
+            Object.values(containers).forEach(c => { if (c) c.innerHTML = ''; });
+            tasks.forEach(task => {
+                if (containers[task.status]) { containers[task.status].appendChild(createTaskCard(task)); }
+            });
+        }
+
+        function createTaskCard(task) {
+            const card = document.createElement('div');
+            card.id = `task-${task.id}`;
+            card.className = 'bg-white p-4 rounded-lg shadow-sm border draggable';
+            card.draggable = true;
+            let dodChecklistHTML = '<ul class="mt-3 text-sm space-y-1 text-slate-600">';
+            (task.dod || []).forEach((item, index) => { dodChecklistHTML += `<li><label class="flex items-center"><input type="checkbox" data-task-id="${task.id}" data-dod-index="${index}" class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 dod-checkbox" ${item.completed ? 'checked' : ''}><span class="ml-2">${sanitizeHTML(item.text)}</span></label></li>`; });
+            dodChecklistHTML += '</ul>';
+            card.innerHTML = `<div class="flex justify-between items-start"><h4 class="font-semibold">${sanitizeHTML(task.title)}</h4><span class="bg-indigo-100 text-indigo-800 text-xs font-medium px-2.5 py-0.5 rounded-full">${task.points} pts</span></div><p class="text-xs text-slate-400 mt-1">Added by: ${task.createdBy ? sanitizeHTML(task.createdBy.substring(0, 8)) : 'Unknown'}</p>${dodChecklistHTML}`;
+            card.addEventListener('dragstart', (e) => { draggedTaskId = task.id; e.dataTransfer.effectAllowed = 'move'; setTimeout(() => card.classList.add('opacity-50'), 0); });
+            card.addEventListener('dragend', () => { draggedTaskId = null; card.classList.remove('opacity-50'); });
+            card.querySelectorAll('.dod-checkbox').forEach(checkbox => checkbox.addEventListener('change', handleDoDCheck));
+            return card;
+        }
+
+        function renderDashboard() {
+            const totalTasks = tasks.length;
+            const completedTasks = tasks.filter(t => t.status === 'done').length;
+            const completionRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+            document.getElementById('metric-total-tasks').textContent = totalTasks;
+            document.getElementById('metric-completed-tasks').textContent = completedTasks;
+            document.getElementById('metric-completion-rate').textContent = `${completionRate}%`;
+            renderBurndownChart();
+        }
+
+        function renderBurndownChart() {
+            const ctx = document.getElementById('burndownChart').getContext('2d');
+            if (!ctx) return;
+            const sprintDays = 10;
+            const totalStoryPoints = tasks.reduce((sum, task) => sum + (task.points || 0), 0);
+            const idealData = Array.from({ length: sprintDays + 1 }, (_, i) => Math.round(totalStoryPoints - (totalStoryPoints / sprintDays) * i));
+            const actualData = [totalStoryPoints];
+            for (let i = 1; i <= sprintDays; i++) {
+                const completedPoints = tasks.filter(t => t.status === 'done' && (t.completedDay || 0) <= i).reduce((sum, t) => sum + t.points, 0);
+                actualData.push(Math.max(0, totalStoryPoints - completedPoints));
+            }
+            if (burndownChartInstance) burndownChartInstance.destroy();
+            burndownChartInstance = new Chart(ctx, { type: 'line', data: { labels: Array.from({ length: sprintDays + 1 }, (_, i) => `Day ${i}`), datasets: [{ label: 'Ideal Burn-down', data: idealData, borderColor: 'rgb(203, 213, 225)', borderDash: [5, 5], fill: false, tension: 0.1 }, { label: 'Actual Burn-down', data: actualData, borderColor: 'rgb(79, 70, 229)', backgroundColor: 'rgba(79, 70, 229, 0.1)', fill: true, tension: 0.1 }] }, options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: 'Story Points Remaining' } } } } });
+        }
+
+        function renderStandups() {
+            const container = document.getElementById('standup-updates');
+            if (!container) return;
+            container.innerHTML = '';
+            if (standups.length === 0) {
+                container.innerHTML = '<p class="text-slate-500">No updates submitted yet for today.</p>';
+                return;
+            }
+            standups.sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
+            standups.forEach(update => {
+                const card = document.createElement('div');
+                card.className = 'bg-white p-4 rounded-lg shadow-sm';
+                card.innerHTML = `<p class="font-semibold text-slate-800">${sanitizeHTML(update.userId.substring(0, 8))}...</p><div class="mt-2 text-sm space-y-2"><p><strong class="text-slate-600">Yesterday:</strong> ${sanitizeHTML(update.yesterday)}</p><p><strong class="text-slate-600">Today:</strong> ${sanitizeHTML(update.today)}</p>${update.blockers ? `<p><strong class="text-red-600">Blockers:</strong> ${sanitizeHTML(update.blockers)}</p>` : ''}</div>`;
+                container.appendChild(card);
+            });
+        }
+
+        function renderTeamHealth() {
+            const sprintDays = parseInt(document.getElementById('sprint-days').value, 10) || 10;
+            let totalPersonDays = 0;
+            teamCapacity.forEach(member => {
+                totalPersonDays += (sprintDays - member.daysOff);
+            });
+            const summaryDiv = document.getElementById('team-capacity-summary');
+            if (summaryDiv) {
+                summaryDiv.querySelector('p:first-child').textContent = totalPersonDays;
+            }
+        }
+
+        function renderRisks(risksHtml) {
+            const contentContainer = document.getElementById('risk-radar-content');
+            const statusContainer = document.getElementById('risk-radar-status');
+            if (!contentContainer || !statusContainer) return;
+            contentContainer.innerHTML = risksHtml; // AI HTML is assumed safe for this app's context, but in production, a library like DOMPurify would be used.
+            statusContainer.classList.add('hidden');
+        }
+
+        // --- EVENT HANDLERS ---
+        function setupEventListeners() {
+            document.querySelectorAll('.tab-btn').forEach(button => button.addEventListener('click', (e) => switchTab(e.target.id.split('-')[1])));
+            document.getElementById('addTaskForm').addEventListener('submit', (e) => { e.preventDefault(); handleAddTask(); });
+            document.getElementById('standupForm').addEventListener('submit', handleStandupSubmit);
+            document.querySelectorAll('.drop-zone').forEach(zone => {
+                zone.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; zone.classList.add('bg-slate-200'); });
+                zone.addEventListener('dragleave', () => zone.classList.remove('bg-slate-200'));
+                zone.addEventListener('drop', (e) => { e.preventDefault(); zone.classList.remove('bg-slate-200'); if (draggedTaskId) handleTaskMove(draggedTaskId, zone.id.split('-')[1]); });
+            });
+            // New & Updated Gemini Feature Buttons
+            document.getElementById('huddleDigestBtn').addEventListener('click', handleHuddleDigest);
+            document.getElementById('generateReviewBtn').addEventListener('click', handleGenerateReview);
+            document.getElementById('breakdownEpicBtn').addEventListener('click', showEpicModal);
+            document.getElementById('updateCapacityBtn').addEventListener('click', handleUpdateCapacity);
+            document.getElementById('sanityCheckBtn').addEventListener('click', handleSanityCheck);
+            // Modal Buttons
+            document.getElementById('closeEpicModalBtn').addEventListener('click', hideEpicModal);
+            document.getElementById('generateTasksBtn').addEventListener('click', handleEpicBreakdown);
+            document.getElementById('addGeneratedTasksBtn').addEventListener('click', addGeneratedTasksToBacklog);
+            document.getElementById('closeHuddleModalBtn').addEventListener('click', () => showModal('huddleModal', false));
+        }
+
+        async function handleAddTask(title, points) {
+            const titleInput = document.getElementById('taskTitle');
+            const pointsInput = document.getElementById('taskPoints');
+
+            const taskTitle = title || titleInput.value;
+            const taskPoints = points || parseInt(pointsInput.value, 10);
+
+            if (!taskTitle || !taskPoints || isNaN(taskPoints) || taskPoints <= 0) {
+                alert("Please enter a valid title and a positive number for story points.");
+                return;
+            }
+
+            const newTask = {
+                title: taskTitle, // Sanitized on render
+                points: taskPoints,
+                status: 'todo',
+                createdAt: serverTimestamp(),
+                createdBy: userId,
+                dod: [
+                    { text: 'Code implemented and reviewed', completed: false },
+                    { text: 'Unit tests passed', completed: false },
+                    { text: 'Documentation updated', completed: false }
+                ]
+            };
+            try {
+                await addDoc(collection(db, `artifacts/${appId}/public/data/tasks`), newTask);
+                if (!title) {
+                    titleInput.value = '';
+                    pointsInput.value = '';
+                }
+            } catch (error) { console.error("Error adding task: ", error); }
+        }
+
+        async function handleTaskMove(taskId, newStatus) {
+            // SECURITY NOTE: In a production app, we'd add Firestore rules to ensure only team members can move tasks.
+            const taskRef = doc(db, `artifacts/${appId}/public/data/tasks`, taskId);
+            const updatePayload = { status: newStatus };
+            if (newStatus === 'done') {
+                updatePayload.completedAt = serverTimestamp();
+                updatePayload.completedDay = Math.floor(Math.random() * 10) + 1;
+            }
+            try { await updateDoc(taskRef, updatePayload); } catch (error) { console.error("Error updating task status: ", error); }
+        }
+
+        async function handleDoDCheck(e) {
+            const { taskId, dodIndex } = e.target.dataset;
+            const isChecked = e.target.checked;
+            const task = tasks.find(t => t.id === taskId);
+            if (!task) return;
+            const updatedDod = [...task.dod];
+            updatedDod[parseInt(dodIndex)].completed = isChecked;
+            try { await updateDoc(doc(db, `artifacts/${appId}/public/data/tasks`, taskId), { dod: updatedDod }); } catch (error) { console.error("Error updating DoD status: ", error); e.target.checked = !isChecked; }
+        }
+
+        async function handleStandupSubmit(e) {
+            e.preventDefault();
+            const yesterday = document.getElementById('yesterday').value;
+            const today = document.getElementById('today').value;
+            const blockers = document.getElementById('blockers').value;
+            const date = new Date().toISOString().split('T')[0];
+            const update = { userId, date, yesterday, today, blockers, createdAt: serverTimestamp() };
+            try {
+                await setDoc(doc(db, `artifacts/${appId}/public/data/standups`, `${date}_${userId}`), update);
+                e.target.reset();
+            } catch (error) { console.error("Error submitting standup:", error); }
+        }
+
+        // --- NEW & ENHANCED GEMINI FEATURES ---
+        function debouncedRiskAnalysis() {
+            clearTimeout(riskAnalysisTimer);
+            riskAnalysisTimer = setTimeout(handleRiskAnalysis, 2000);
+        }
+
+        async function handleRiskAnalysis() {
+            const statusContainer = document.getElementById('risk-radar-status');
+            const contentContainer = document.getElementById('risk-radar-content');
+            const spinner = document.getElementById('risk-spinner');
+            const message = document.getElementById('risk-message');
+
+            if (!statusContainer || !contentContainer || !spinner || !message) return;
+
+            contentContainer.innerHTML = '';
+            statusContainer.classList.remove('hidden');
+            spinner.classList.remove('hidden');
+            message.textContent = 'Analyzing sprint data for potential risks...';
+
+            const activeTasks = tasks.filter(t => t.status !== 'done').map(t => `- ${sanitizeHTML(t.title)} (${t.points} pts, status: ${t.status})`).join('\n');
+            const standupUpdates = standups.map(s => `- User ${sanitizeHTML(s.userId.substring(0, 5))} mentioned blocker: ${sanitizeHTML(s.blockers) || 'None'}`).join('\n');
+
+            if (!activeTasks && !standupUpdates) {
+                spinner.classList.add('hidden');
+                message.textContent = 'No active tasks or blockers to analyze.';
+                return;
+            }
+
+            const prompt = `As an expert Scrum Master, analyze the following sprint data. Identify the top 3 most critical risks to the sprint goal. For each risk, provide a concise one-sentence description and a suggested mitigation. Format the output as clean HTML within a single div. Use h4 for the risk title, and p for description and mitigation.`;
+
+            try {
+                const risksHtml = await callGeminiAPI(prompt);
+                renderRisks(risksHtml);
+            } catch (error) {
+                renderRisks(`<div class="text-red-500 p-4 rounded-md bg-red-50">Could not analyze risks: ${error.message}</div>`);
+            }
+        }
+
+        async function handleHuddleDigest() {
+            if (standups.length === 0) { alert("There are no stand-up updates to analyze."); return; }
+            showModal('huddleModal', true);
+            const contentDiv = document.getElementById('huddle-content');
+            const loadingDiv = document.getElementById('huddle-loading');
+            const errorDiv = document.getElementById('huddle-error');
+            loadingDiv.classList.remove('hidden');
+            contentDiv.classList.add('hidden');
+            errorDiv.classList.add('hidden');
+
+            const standupText = standups.map(s => `User ${sanitizeHTML(s.userId.substring(0, 5))}: Yesterday - ${sanitizeHTML(s.yesterday)}. Today - ${sanitizeHTML(s.today)}. Blockers - ${sanitizeHTML(s.blockers) || 'None'}.`).join('\n\n');
+            const prompt = `You are a senior Scrum Master focused on efficiency. Analyze these daily updates. Your goal is to make the live stand-up meeting optional. 
+            1. Provide a 1-2 sentence overall status summary.
+            2. Explicitly identify any blockers and categorize them (e.g., Dependency, Question, System Issue).
+            3. Identify any required collaborations (e.g., code reviews, design questions).
+            4. Conclude with a clear "Recommendation" section. State who, if anyone, should attend a brief 5-minute live huddle and why. If no one needs to sync, recommend skipping the meeting.
+            Your entire response must be only the raw HTML content, without any surrounding text or markdown code fences like \`\`\`html.`;
+
+            try {
+                let digestHtml = await callGeminiAPI(prompt);
+                digestHtml = digestHtml.replace(/^```html\n/, '').replace(/\n```$/, '');
+                contentDiv.innerHTML = digestHtml;
+                contentDiv.classList.remove('hidden');
+            } catch (error) {
+                errorDiv.textContent = `An error occurred: ${error.message}`;
+                errorDiv.classList.remove('hidden');
+            } finally {
+                loadingDiv.classList.add('hidden');
+            }
+        }
+
+        async function handleUpdateCapacity() {
+            const daysOff = parseInt(document.getElementById('my-days-off').value, 10);
+            if (isNaN(daysOff) || daysOff < 0) {
+                alert("Please enter a valid number of days off.");
+                return;
+            }
+            const capacityRef = doc(db, `artifacts/${appId}/public/data/capacity`, userId);
+            try {
+                await setDoc(capacityRef, { daysOff: daysOff, userId: userId });
+                alert("Your capacity has been updated.");
+            } catch (error) {
+                console.error("Error updating capacity:", error);
+                alert("Could not update capacity. Please try again.");
+            }
+        }
+
+        async function handleSanityCheck() {
+            const sanityBtn = document.getElementById('sanityCheckBtn');
+            const originalBtnHtml = sanityBtn.innerHTML;
+            sanityBtn.disabled = true;
+            sanityBtn.innerHTML = `<div class="spinner" style="width: 20px; height: 20px; border-width: 2px; margin-right: 0.5rem;"></div> Checking...`;
+
+            const resultDiv = document.getElementById('sanity-check-result');
+            resultDiv.classList.add('hidden');
+
+            try {
+                const plannedPoints = parseInt(document.getElementById('planned-points').value, 10);
+                if (isNaN(plannedPoints) || plannedPoints <= 0) {
+                    alert("Please enter a valid number of planned story points.");
+                    return;
+                }
+
+                const sprintDays = parseInt(document.getElementById('sprint-days').value, 10) || 10;
+                let totalPersonDays = 0;
+                teamCapacity.forEach(member => {
+                    totalPersonDays += (sprintDays - member.daysOff);
+                });
+
+                // SECURITY NOTE: In a real app, velocity would be calculated from multiple past sprints, not just the current one.
+                const completedPoints = tasks.filter(t => t.status === 'done').reduce((sum, task) => sum + task.points, 0);
+                const historicalPersonDays = teamCapacity.length * sprintDays;
+                const velocity = historicalPersonDays > 0 ? completedPoints / historicalPersonDays : 1;
+
+                const prompt = `As a senior Scrum Master, perform a sanity check on a sprint plan.
+                - Total available person-days for the sprint: ${totalPersonDays}
+                - Team's historical velocity (average points per person-day): ${velocity.toFixed(2)}
+                - Planned story points for this sprint: ${plannedPoints}
+
+                Based on this data, provide a brief analysis and a risk level (Low, Medium, High). Explain your reasoning clearly. Format as clean HTML.`;
+
+                const analysisHtml = await callGeminiAPI(prompt);
+                resultDiv.innerHTML = analysisHtml;
+                resultDiv.classList.remove('hidden');
+
+            } catch (error) {
+                console.error("Error running sanity check:", error);
+                resultDiv.innerHTML = `<p class="text-red-600">Could not perform sanity check: ${error.message}</p>`;
+                resultDiv.classList.remove('hidden');
+            } finally {
+                sanityBtn.disabled = false;
+                sanityBtn.innerHTML = originalBtnHtml;
+            }
+        }
+
+        async function handleGenerateReview() {
+            const doneTasks = tasks.filter(t => t.status === 'done');
+            if (doneTasks.length === 0) { alert("No tasks were completed this sprint to review."); return; }
+
+            const reviewStatus = document.getElementById('review-status');
+            const reviewContent = document.getElementById('review-content-area');
+            reviewStatus.innerHTML = `<div class="spinner mx-auto"></div><p class="mt-2">Generating review highlights...</p>`;
+            reviewStatus.classList.remove('hidden');
+            reviewContent.innerHTML = '';
+
+            const taskTitles = doneTasks.map(t => `- ${sanitizeHTML(t.title)} (${t.points} pts)`).join('\n');
+            const prompt = `You are a Product Owner preparing for a Sprint Review. Your audience is non-technical stakeholders.
+            Analyze this list of completed task titles and story points:
+            ${taskTitles}
+            
+            Your tasks:
+            1. Group the tasks into logical features or themes (e.g., "User Profile Enhancements", "Performance Improvements").
+            2. For each theme, write a high-level, business-focused summary of the value delivered. Avoid technical jargon.
+            3. Format the entire output as a "Sprint Highlights" document using clean HTML with headings and bullet points.`;
+
+            try {
+                const reviewHtml = await callGeminiAPI(prompt);
+                reviewStatus.classList.add('hidden');
+                reviewContent.innerHTML = reviewHtml;
+            } catch (error) {
+                reviewStatus.innerHTML = `<p class="text-red-600">Could not generate review: ${error.message}</p>`;
+            }
+        }
+
+        async function handleEpicBreakdown() {
+            const generateBtn = document.getElementById('generateTasksBtn');
+            const originalBtnHtml = generateBtn.innerHTML;
+            generateBtn.disabled = true;
+            generateBtn.innerHTML = `<div class="spinner" style="width: 20px; height: 20px; border-width: 2px; margin: 0 auto;"></div>`;
+
+            try {
+                const description = document.getElementById('epicDescription').value;
+                if (!description.trim()) {
+                    alert("Please enter an epic description.");
+                    return;
+                }
+                document.getElementById('epic-form-container').classList.add('hidden');
+                document.getElementById('epic-results-container').classList.remove('hidden');
+                document.getElementById('epic-loading').classList.remove('hidden');
+                document.getElementById('epic-tasks-list').classList.add('hidden');
+                document.getElementById('epic-error').classList.add('hidden');
+                const prompt = `Break down the following agile epic into smaller user stories with story points. The epic is: "${sanitizeHTML(description)}". Provide a list of stories with a title and estimated points. Use Fibonacci numbers (1, 2, 3, 5, 8, 13) for points. Your entire response must be only a valid JSON array of objects, without any surrounding text or markdown.`;
+
+                let resultText = await callGeminiAPI(prompt, { type: "ARRAY", items: { type: "OBJECT", properties: { title: { type: "STRING" }, points: { type: "NUMBER" } }, required: ["title", "points"] } });
+
+                const jsonMatch = resultText.match(/\[.*\]/s);
+                if (!jsonMatch) {
+                    throw new Error("AI response did not contain a valid JSON array.");
+                }
+                const jsonString = jsonMatch[0];
+
+                const suggestedTasks = JSON.parse(jsonString);
+                if (suggestedTasks.length === 0) {
+                    throw new Error("The AI could not generate tasks for this epic. Please try a more detailed description.");
+                }
+
+                const taskListContainer = document.getElementById('epic-tasks-list');
+                taskListContainer.innerHTML = '';
+                suggestedTasks.forEach((task, index) => {
+                    const taskEl = document.createElement('div');
+                    taskEl.className = 'flex items-center justify-between bg-slate-100 p-3 rounded-md';
+                    taskEl.innerHTML = `<label class="flex items-center flex-grow"><input type="checkbox" checked class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 generated-task-checkbox" data-index="${index}"><span class="ml-3">${sanitizeHTML(task.title)}</span></label><span class="bg-indigo-100 text-indigo-800 text-xs font-medium px-2.5 py-0.5 rounded-full">${task.points} pts</span>`;
+                    taskListContainer.appendChild(taskEl);
+                });
+                taskListContainer.dataset.tasks = JSON.stringify(suggestedTasks);
+                document.getElementById('epic-loading').classList.add('hidden');
+                taskListContainer.classList.remove('hidden');
+                document.getElementById('addGeneratedTasksBtn').classList.remove('hidden');
+            } catch (error) {
+                document.getElementById('epic-loading').classList.add('hidden');
+                const errorDiv = document.getElementById('epic-error');
+                errorDiv.textContent = `An error occurred: ${error.message}`;
+                errorDiv.classList.remove('hidden');
+            } finally {
+                generateBtn.disabled = false;
+                generateBtn.innerHTML = originalBtnHtml;
+            }
+        }
+
+        async function addGeneratedTasksToBacklog() {
+            const taskListContainer = document.getElementById('epic-tasks-list');
+            const allTasks = JSON.parse(taskListContainer.dataset.tasks || '[]');
+            const checkedCheckboxes = taskListContainer.querySelectorAll('.generated-task-checkbox:checked');
+            const tasksToAdd = Array.from(checkedCheckboxes).map(cb => allTasks[parseInt(cb.dataset.index, 10)]);
+            await Promise.all(tasksToAdd.map(task => handleAddTask(task.title, task.points)));
+            hideEpicModal();
+        }
+
+        // --- MODAL & UTILITY FUNCTIONS ---
+        function showModal(modalId, show) {
+            const modal = document.getElementById(modalId);
+            if (!modal) return;
+            const modalContent = modal.querySelector('.modal-content');
+            if (show) {
+                modal.classList.remove('hidden');
+                setTimeout(() => {
+                    modal.classList.remove('opacity-0');
+                    if (modalContent) modalContent.classList.remove('scale-95');
+                }, 10);
+            } else {
+                modal.classList.add('opacity-0');
+                if (modalContent) modalContent.classList.add('scale-95');
+                setTimeout(() => modal.classList.add('hidden'), 300);
+            }
+        }
+        function showEpicModal() {
+            document.getElementById('epicDescription').value = '';
+            document.getElementById('epic-form-container').classList.remove('hidden');
+            document.getElementById('epic-results-container').classList.add('hidden');
+            document.getElementById('epic-tasks-list').innerHTML = '';
+            document.getElementById('addGeneratedTasksBtn').classList.add('hidden');
+            document.getElementById('epic-error').classList.add('hidden');
+            showModal('epicBreakdownModal', true);
+        }
+        function hideEpicModal() { showModal('epicBreakdownModal', false); }
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.add('hidden'));
+            document.querySelectorAll('.tab-btn').forEach(button => {
+                button.classList.remove('text-indigo-600', 'border-indigo-600');
+                button.classList.add('text-slate-500', 'hover:text-slate-700', 'hover:border-slate-300');
+            });
+            const content = document.getElementById(`content-${tabName}`);
+            if (content) content.classList.remove('hidden');
+            const activeButton = document.getElementById(`tab-${tabName}`);
+            if (activeButton) {
+                activeButton.classList.add('text-indigo-600', 'border-indigo-600');
+                activeButton.classList.remove('text-slate-500');
+            }
+        }
+    </script>
+</body>
+
+</html>
